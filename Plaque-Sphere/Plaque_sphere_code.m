@@ -48,46 +48,137 @@ D = [0; 0];
 
 %% ===================== 4. BOUCLE INTERNE =====================
 zeta  = 0.8;
-K_int = B_eq^2/(4*zeta^2*J_eq*A_m);            % bloc K_int dans Simulink
-
+%K_int = B_eq^2/(4*zeta^2*J_eq*A_m);            % bloc K_int dans Simulink
+K_int = 9.17;
 A_int = A - B*K_int*C(2,:);
 B_int = B*K_int;
 sys_int = ss(A_int, B_int, C, D);
 G_int   = tf(sys_int);
 
-Gx_int = G_int(1);                             % theta_cd_x -> x
-Gy_int = G_int(1);                             % theta_cd_y -> y
-Gth_int = G_int(2);
+Gx_int = G_int(1)                            % theta_cd_x -> x
+Gy_int = G_int(1)                            % theta_cd_y -> y
+Gth_int = G_int(2)
 
-%% ===================== 5. BOUCLE EXTERNE : COMPENSATEURS =====================
-Mp = 0.05;  ts = 4;
-wn_mod = 0.5;  zeta_mod = 0.2;                 % ajustements temporel
-PM_des = 45;  BW_des = 2.5;
-wn2_mod = 0.1;  marge_PM = 0;                  % ajustements frequentiel
+%  ===================== 5. BOUCLE EXTERNE : COMPENSATEURS =====================
+%% ---- Compensateur temporel ----
+Mp = 0.05;
+ts = 3;
+sigma_aj = -12;
+wa_aj = -0;
 
-Ga_temp_x = conc_temp(Gx_int, Mp, ts, wn_mod, zeta_mod);
-Ga_temp_y = conc_temp(Gy_int, Mp, ts, wn_mod, zeta_mod);
-Ga_freq_x = conc_freq(Gx_int, PM_des, BW_des, wn2_mod, marge_PM);
-Ga_freq_y = conc_freq(Gy_int, PM_des, BW_des, wn2_mod, marge_PM);
+theta = atan(-pi/log(Mp));
+zeta = cos(theta);
+wn = 4/(zeta*ts);
+sigma = -(zeta*wn) + sigma_aj
+wa = wn*sin(theta) + wa_aj
+sd = sigma + 1j*wa;
 
-compensateur = 'temp';                         % 'temp' ou 'freq'
+[num, den] = tfdata(Gx_int, 'v');
+Gsd   = polyval(num, sd)/polyval(den, sd);
+dphi  = mod(-180 - rad2deg(angle(Gsd)), 360);
+alpha = rad2deg(angle(sd));
+za = real(sd) - imag(sd)/tand((alpha + dphi)/2);
+pa = real(sd) - imag(sd)/tand((alpha - dphi)/2);
+ka = 1/abs((sd - za)/(sd - pa)*Gsd);
+Ga = ka*tf([1 -za], [1 -pa]);
+
+FTBO_temp = Ga*Gx_int;
+FTBF_temp = feedback(FTBO_temp, 1);
+
+% Lieu des racines
+figure; hold on;
+rlocus(Gx_int);
+rlocus(FTBO_temp);
+grid on;
+
+ %% ---- Compensateur frequentiel ----
+% PM_des    = 45;
+% BW_des    = 2.3;
+% marge_PM  = 0;
+% wn2_modif = 0.2211;
+% 
+% zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
+% wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2))) + wn2_modif
+% wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
+% 
+% [mag, pha] = bode(Gx_int, wg_des);
+% Kdes   = 1/mag;
+% PM2    = pha + 180;
+% dphi2  = PM_des - PM2 + marge_PM;
+% alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
+% T      = 1/(wg_des*sqrt(alpha2));
+% Ka2    = Kdes/sqrt(alpha2);
+% Ga2    = Ka2*tf([1 1/T], [1 1/(alpha2*T)]);
+% 
+% FTBO_freq = Ga2*Gx_int;
+% FTBF_freq = feedback(FTBO_freq, 1);
+% BW_freq = bandwidth(FTBF_freq)
+% [GM2, PM2_m] = margin(FTBO_freq);
+% GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
+% PM2_m                         % plus grand que 45 deg
+
+%% ---- Choix du compensateur (meme pour x et y) ----
+compensateur = 'temp';        % 'temp' ou 'freq'
 switch compensateur
-    case 'temp', Gcx = Ga_temp_x;  Gcy = Ga_temp_y;
-    case 'freq', Gcx = Ga_freq_x;  Gcy = Ga_freq_y;
+    case 'temp', Gcx = Ga;   Gcy = Ga;
+    case 'freq', Gcx = Ga2;  Gcy = Ga2;
 end
 [num_ax, den_ax] = tfdata(Gcx, 'v');           % bloc H(s)_temp_x
 [num_ay, den_ay] = tfdata(Gcy, 'v');           % bloc H(s)_temp1 (axe y)
-
 %% ===================== 6. SIMULATION LINEAIRE =====================
 FTBO_x = Gcx*Gx_int;   FTBF_x = feedback(FTBO_x, 1);
 FTBO_y = Gcy*Gy_int;   FTBF_y = feedback(FTBO_y, 1);
 
 x_d = 0.05;  y_d = 0.05;                       % echelons de 5 cm
 t   = (0:0.001:10)';
-yx_lin = lsim(FTBF_x, x_d*ones(size(t)), t);
-yy_lin = lsim(FTBF_y, y_d*ones(size(t)), t);
+A_cm   = 3;                    % amplitude (cm) -> a mettre dans le bloc Simulink
+w_ref  = 10;                  % rad/s (choisir < bande passante de la FTBF)
+f_ref  = w_ref/(2*pi);  
+ref = (A_cm/100)*sin(w_ref*t);% Hz si le bloc est en Hertz
+yx_lin = lsim(FTBF_x, (ones(size(t)))/100, t);
+yy_lin = lsim(FTBF_y, (y_d*ref)/100, t);
 
 %% ===================== 7. SIMULATION NON LINEAIRE =====================
+Ts_ref  = 0.01;
+R       = 3*sqrt(2);                 % cercle passant par (+-3,+-3)
+T_lap   = 20;                        % duree d'un tour complet (s), a ajuster
+w       = 2*pi/T_lap;                % rad/s
+T_arc   = 0.75*T_lap;                % 3/4 de tour : (3,3) -> (3,-3)
+
+T_hold0 = 5;  T_go = 5;  T_pause = 2;  T_ret = 5;  T_hold1 = 5;
+t1 = T_hold0;  t2 = t1 + T_go;  t3 = t2 + T_pause;
+t4 = t3 + T_arc;  t5 = t4 + T_ret;  T_fin = t5 + T_hold1;
+
+t_ref = (0:Ts_ref:T_fin)';
+ref_x = zeros(size(t_ref));  ref_y = zeros(size(t_ref));
+smooth = @(tau) 10*tau.^3 - 15*tau.^4 + 6*tau.^5;   % 0 -> 1 sans a-coup
+
+P1 = [ 3  3];   P4 = [ 3 -3];
+
+% 1) origine -> (3,3)
+m = t_ref >= t1 & t_ref < t2;  tau = (t_ref(m)-t1)/T_go;
+ref_x(m) = P1(1)*smooth(tau);  ref_y(m) = P1(2)*smooth(tau);
+
+% 2) pause a (3,3)
+m = t_ref >= t2 & t_ref < t3;
+ref_x(m) = P1(1);  ref_y(m) = P1(2);
+
+% 3) arc sinusoidal : theta de 45 deg a 315 deg
+m = t_ref >= t3 & t_ref < t4;  th = pi/4 + w*(t_ref(m)-t3);
+ref_x(m) = R*cos(th);  ref_y(m) = R*sin(th);
+
+% 4) retour (3,-3) -> origine
+m = t_ref >= t4 & t_ref < t5;  tau = (t_ref(m)-t4)/T_ret;
+ref_x(m) = P4(1)*(1-smooth(tau));  ref_y(m) = P4(2)*(1-smooth(tau));
+
+% 5) maintien a l'origine : deja a zero
+
+% Verifications
+vit_max = R*w                         % cm/s
+t_pts   = t3 + (0:3)*T_arc/3          % instants (3,3),(-3,3),(-3,-3),(3,-3)
+
+set_param(nom_modele, 'StopTime', num2str(T_fin));  
+
 flg_in = 0; retard = 0; bruit_P = 0;
 sim(nom_modele);
 % Variables To Workspace : t_nl, t_nl1, x_nl, y_nl, thcd_nl_x, thcd_nl_y,
@@ -97,23 +188,6 @@ x_nl = x_nl(:);  y_nl = y_nl(:);
 thcd_nl_x = thcd_nl_x(:);  thcd_nl_y = thcd_nl_y(:);
 Vm_bl_x   = Vm_bl_x(:);    Vm_bl_y   = Vm_bl_y(:);
 
-%% ===================== 8. VERIFICATION DES CRITERES =====================
-info_x = stepinfo(x_nl, t_nl,  x_d);
-info_y = stepinfo(y_nl, t_nl1, y_d);
-[GM_x, PM_x] = margin(FTBO_x);
-[GM_y, PM_y] = margin(FTBO_y);
-
-fprintf('--- Axe x ---\n');
-fprintf('Mp = %.1f %% | ts = %.2f s | PM = %.1f deg | GM = %.1f dB | BW = %.2f rad/s\n', ...
-    info_x.Overshoot, info_x.SettlingTime, PM_x, 20*log10(GM_x), bandwidth(FTBF_x));
-fprintf('thcd max = %.1f deg (< 56) | Vm max = %.2f V (< 10)\n', ...
-    max(abs(thcd_nl_x))*180/pi, max(abs(Vm_bl_x)));
-
-fprintf('--- Axe y ---\n');
-fprintf('Mp = %.1f %% | ts = %.2f s | PM = %.1f deg | GM = %.1f dB | BW = %.2f rad/s\n', ...
-    info_y.Overshoot, info_y.SettlingTime, PM_y, 20*log10(GM_y), bandwidth(FTBF_y));
-fprintf('thcd max = %.1f deg (< 56) | Vm max = %.2f V (< 10)\n', ...
-    max(abs(thcd_nl_y))*180/pi, max(abs(Vm_bl_y)));
 
 %% ===================== 9. GRAPHIQUES =====================
 figure;
@@ -154,32 +228,32 @@ end
 bruit_P = 0;
 
 %% ===================== 11. SAUVEGARDE =====================
-save('param_plaque.mat', 'K_int', 'num_ax', 'den_ax', 'num_ay', 'den_ay');
+% save('param_plaque.mat', 'K_int', 'num_ax', 'den_ax', 'num_ay', 'den_ay');
 
 %% ===================== FONCTIONS LOCALES (a la fin du script) =====================
-function Ga = conc_temp(Gint, Mp, ts, wn_mod, zeta_mod)
-    phi  = atan(-pi/log(Mp));
-    z    = cos(phi) + zeta_mod;
-    wn   = 4/(z*ts) + wn_mod;
-    sd   = -z*wn + 1j*wn*sqrt(1 - z^2);
-    [num, den] = tfdata(Gint, 'v');
-    Gsd  = polyval(num, sd)/polyval(den, sd);
-    dphi = mod(-180 - rad2deg(angle(Gsd)), 360);
-    alp  = rad2deg(angle(sd));
-    za = real(sd) - imag(sd)/tand((alp + dphi)/2);
-    pa = real(sd) - imag(sd)/tand((alp - dphi)/2);
-    ka = 1/abs((sd - za)/(sd - pa)*Gsd);
-    Ga = ka*tf([1 -za], [1 -pa]);
-end
-
-function Ga = conc_freq(Gint, PM_des, BW_des, wn_mod, marge)
-    z   = 0.5*sqrt(tand(PM_des)*sind(PM_des));
-    wn  = BW_des/sqrt((1-2*z^2) + sqrt(4*z^4 - 4*z^2 + 2)) + wn_mod;
-    wg  = wn*sqrt(sqrt(1+4*z^4) - 2*z^2);
-    [mag, pha] = bode(Gint, wg);
-    Kdes = 1/mag;
-    dphi = PM_des - (pha + 180) + marge;
-    a   = (1 - sind(dphi))/(1 + sind(dphi));
-    T   = 1/(wg*sqrt(a));
-    Ga  = (Kdes/sqrt(a))*tf([1 1/T], [1 1/(a*T)]);
-end
+% function Ga = conc_temp(Gint, Mp, ts, wn_mod, zeta_mod)
+%     phi  = atan(-pi/log(Mp));
+%     z    = cos(phi) + zeta_mod;
+%     wn   = 4/(z*ts) + wn_mod;
+%     sd   = -z*wn + 1j*wn*sqrt(1 - z^2);
+%     [num, den] = tfdata(Gint, 'v');
+%     Gsd  = polyval(num, sd)/polyval(den, sd);
+%     dphi = mod(-180 - rad2deg(angle(Gsd)), 360);
+%     alp  = rad2deg(angle(sd));
+%     za = real(sd) - imag(sd)/tand((alp + dphi)/2);
+%     pa = real(sd) - imag(sd)/tand((alp - dphi)/2);
+%     ka = 1/abs((sd - za)/(sd - pa)*Gsd);
+%     Ga = ka*tf([1 -za], [1 -pa]);
+% end
+% 
+% function Ga = conc_freq(Gint, PM_des, BW_des, wn_mod, marge)
+%     z   = 0.5*sqrt(tand(PM_des)*sind(PM_des));
+%     wn  = BW_des/sqrt((1-2*z^2) + sqrt(4*z^4 - 4*z^2 + 2)) + wn_mod;
+%     wg  = wn*sqrt(sqrt(1+4*z^4) - 2*z^2);
+%     [mag, pha] = bode(Gint, wg);
+%     Kdes = 1/mag;
+%     dphi = PM_des - (pha + 180) + marge;
+%     a   = (1 - sind(dphi))/(1 + sind(dphi));
+%     T   = 1/(wg*sqrt(a));
+%     Ga  = (Kdes/sqrt(a))*tf([1 1/T], [1 1/(a*T)]);
+% end

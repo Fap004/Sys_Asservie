@@ -52,12 +52,19 @@ zeta  = 0.8;
 K_int = 9.17;
 A_int = A - B*K_int*C(2,:);
 B_int = B*K_int;
-sys_int = ss(A_int, B_int, C, D);
-G_int   = tf(sys_int);
+%sys_int = ss(A_int, B_int, C, D);
+%G_int   = tf(sys_int);
+%Gx_int = G_int(1)                            % theta_cd_x -> x
+%Gy_int = G_int(1)                            % theta_cd_y -> y
+%Gth_int = G_int(2)
 
-Gx_int = G_int(1)                            % theta_cd_x -> x
-Gy_int = G_int(1)                            % theta_cd_y -> y
-Gth_int = G_int(2)
+sys_int = ss(A_int,B_int,C,D);
+
+[num_int,den_int] = ss2tf(A_int,B_int,C,D);
+
+Gx_int  = tf(num_int(1,:),den_int)
+Gy_int  = Gx_int;
+Gth_int = tf(num_int(2,:),den_int)
 
 %  ===================== 5. BOUCLE EXTERNE : COMPENSATEURS =====================
 %% ---- Compensateur temporel ----
@@ -91,31 +98,31 @@ rlocus(Gx_int);
 rlocus(FTBO_temp);
 grid on;
 
-%% ---- Compensateur frequentiel ----
-PM_des    = 45;
-BW_des    = 2.3;
-marge_PM  = 0;
-wn2_modif = 0.2211;
-
-zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
-wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2))) + wn2_modif
-wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
-
-[mag, pha] = bode(Gx_int, wg_des);
-Kdes   = 1/mag;
-PM2    = pha + 180;
-dphi2  = PM_des - PM2 + marge_PM;
-alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
-T      = 1/(wg_des*sqrt(alpha2));
-Ka2    = Kdes/sqrt(alpha2);
-Ga2    = Ka2*tf([1 1/T], [1 1/(alpha2*T)]);
-
-FTBO_freq = Ga2*Gx_int;
-FTBF_freq = feedback(FTBO_freq, 1);
-BW_freq = bandwidth(FTBF_freq)
-[GM2, PM2_m] = margin(FTBO_freq);
-GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
-PM2_m                         % plus grand que 45 deg
+ %% ---- Compensateur frequentiel ----
+% PM_des    = 45;
+% BW_des    = 2.3;
+% marge_PM  = 0;
+% wn2_modif = 0.2211;
+% 
+% zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
+% wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2))) + wn2_modif
+% wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
+% 
+% [mag, pha] = bode(Gx_int, wg_des);
+% Kdes   = 1/mag;
+% PM2    = pha + 180;
+% dphi2  = PM_des - PM2 + marge_PM;
+% alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
+% T      = 1/(wg_des*sqrt(alpha2));
+% Ka2    = Kdes/sqrt(alpha2);
+% Ga2    = Ka2*tf([1 1/T], [1 1/(alpha2*T)]);
+% 
+% FTBO_freq = Ga2*Gx_int;
+% FTBF_freq = feedback(FTBO_freq, 1);
+% BW_freq = bandwidth(FTBF_freq)
+% [GM2, PM2_m] = margin(FTBO_freq);
+% GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
+% PM2_m                         % plus grand que 45 deg
 
 %% ---- Choix du compensateur (meme pour x et y) ----
 compensateur = 'temp';        % 'temp' ou 'freq'
@@ -141,7 +148,7 @@ yy_lin = lsim(FTBF_y, (y_d*ref)/100, t);
 %% ===================== 7. SIMULATION NON LINEAIRE =====================
 Ts_ref  = 0.01;
 R       = 3*sqrt(2);                 % cercle passant par (+-3,+-3)
-T_lap   = 20;                        % duree d'un tour complet (s), a ajuster
+T_lap   = 75;                        % duree d'un tour complet (s), a ajuster
 w       = 2*pi/T_lap;                % rad/s
 T_arc   = 0.75*T_lap;                % 3/4 de tour : (3,3) -> (3,-3)
 
@@ -188,43 +195,110 @@ x_nl = x_nl(:);  y_nl = y_nl(:);
 thcd_nl_x = thcd_nl_x(:);  thcd_nl_y = thcd_nl_y(:);
 Vm_bl_x   = Vm_bl_x(:);    Vm_bl_y   = Vm_bl_y(:);
 
-%% ===================== 8. VERIFICATION DES CRITERES =====================
-info_x = stepinfo(x_nl, t_nl,  x_d);
-info_y = stepinfo(y_nl, t_nl1, y_d);
-[GM_x, PM_x] = margin(FTBO_x);
-[GM_y, PM_y] = margin(FTBO_y);
 
-fprintf('--- Axe x ---\n');
-fprintf('Mp = %.1f %% | ts = %.2f s | PM = %.1f deg | GM = %.1f dB | BW = %.2f rad/s\n', ...
-    info_x.Overshoot, info_x.SettlingTime, PM_x, 20*log10(GM_x), bandwidth(FTBF_x));
-fprintf('thcd max = %.1f deg (< 56) | Vm max = %.2f V (< 10)\n', ...
-    max(abs(thcd_nl_x))*180/pi, max(abs(Vm_bl_x)));
 
-fprintf('--- Axe y ---\n');
-fprintf('Mp = %.1f %% | ts = %.2f s | PM = %.1f deg | GM = %.1f dB | BW = %.2f rad/s\n', ...
-    info_y.Overshoot, info_y.SettlingTime, PM_y, 20*log10(GM_y), bandwidth(FTBF_y));
-fprintf('thcd max = %.1f deg (< 56) | Vm max = %.2f V (< 10)\n', ...
-    max(abs(thcd_nl_y))*180/pi, max(abs(Vm_bl_y)));
+%% ===================== 9. VALIDATION TRAJECTOIRE =====================
 
-%% ===================== 9. GRAPHIQUES =====================
+% Suppression des temps dupliques
+
+[tx,ix] = unique(t_nl,'last');
+[ty,iy] = unique(t_nl1,'last');
+
+% Base temporelle commune
+
+idx = t_ref >= max(tx(1),ty(1)) & ...
+      t_ref <= min(tx(end),ty(end));
+
+t_mes = t_ref(idx);
+
+% Interpolation des mesures
+
+x_mes = interp1(tx,x_nl(ix),t_mes,'linear');
+
+y_mes = interp1(ty,y_nl(iy),t_mes,'linear');
+
+% Positions desirees
+
+x_des = ref_x_m(idx);
+y_des = ref_y_m(idx);
+
+% Tableau des mesures - ST-8
+
+Traj_mes = [t_mes x_mes y_mes];
+% Erreurs de suivi - ST-9
+
+Erreur_x = x_mes-x_des;
+Erreur_y = y_mes-y_des;
+
+N_mes = length(t_mes);
+
+E_x = sum(Erreur_x.^2);
+E_y = sum(Erreur_y.^2);
+
+RMS_x = sqrt(E_x/N_mes);
+RMS_y = sqrt(E_y/N_mes);
+
+% Resultats en millimetres
+
+RMS_x_mm = RMS_x*1000
+
+RMS_y_mm = RMS_y*1000
+
+Erreur_max_x_mm = max(abs(Erreur_x))*1000
+
+Erreur_max_y_mm = max(abs(Erreur_y))*1000
+% Comparaison des trajectoires - ST-1
+
 figure;
+
+plot(ref_x,ref_y,'k--','LineWidth',1.5);
+hold on;
+
+plot(yx_lin*100,yy_lin*100,'b','LineWidth',1.5);
+
+plot(x_mes*100,y_mes*100,'r','LineWidth',1.5);
+
+plot(Points(:,1)*100,Points(:,2)*100,'ko');
+
+grid on;
+axis equal;
+
+xlabel('Position x (cm)');
+ylabel('Position y (cm)');
+
+title('Suivi de trajectoire plaque-sphere');
+
+legend('Desiree','Lineaire','Non lineaire', ...
+       'Points de passage');
+% Position selon le temps
+
+figure;
+
 subplot(2,1,1);
-plot(t, yx_lin, 'b', t_nl, x_nl, 'r--', 'LineWidth', 1.2); hold on;
-yline(1.02*x_d, 'k:'); yline(0.98*x_d, 'k:'); grid on;
-xlabel('Temps (s)'); ylabel('Position x (m)');
-legend('Lineaire', 'Non lineaire', '\pm2 %', 'Location', 'best');
-title('Echelon de 5 cm - axe x');
+
+plot(t_ref,ref_x,'k--');
+hold on;
+plot(t_ref,yx_lin*100,'b');
+plot(t_mes,x_mes*100,'r');
+
+grid on;
+xlabel('Temps (s)');
+ylabel('Position x (cm)');
+title('Suivi de trajectoire - Axe x');
+legend('Desiree','Lineaire','Non lineaire');
 
 subplot(2,1,2);
-plot(t, yy_lin, 'b', t_nl1, y_nl, 'r--', 'LineWidth', 1.2); hold on;
-yline(1.02*y_d, 'k:'); yline(0.98*y_d, 'k:'); grid on;
-xlabel('Temps (s)'); ylabel('Position y (m)');
-legend('Lineaire', 'Non lineaire', '\pm2 %', 'Location', 'best');
-title('Echelon de 5 cm - axe y');
 
-figure;
-plot(x_nl*100, y_nl*100, 'LineWidth', 1.2); grid on; axis equal;
-xlabel('x (cm)'); ylabel('y (cm)'); title('Trajectoire de la sphere');
+plot(t_ref,ref_y,'k--');
+hold on;
+plot(t_ref,yy_lin*100,'b');
+plot(t_mes,y_mes*100,'r');
+
+grid on;
+xlabel('Temps (s)');
+ylabel('Position y (cm)');
+title('Suivi de trajectoire - Axe y');
+legend('Desiree','Lineaire','Non lineaire');
 
 %% ===================== 10. ROBUSTESSE =====================
 for retard = [0 0.02 0.05 0.1]
@@ -245,45 +319,32 @@ end
 bruit_P = 0;
 
 %% ===================== 11. SAUVEGARDE =====================
-save('param_plaque.mat', 'K_int', 'num_ax', 'den_ax', 'num_ay', 'den_ay');
+% save('param_plaque.mat', 'K_int', 'num_ax', 'den_ax', 'num_ay', 'den_ay');
 
 %% ===================== FONCTIONS LOCALES (a la fin du script) =====================
-function Ga = conc_temp(Gint, Mp, ts, wn_mod, zeta_mod)
-    phi  = atan(-pi/log(Mp));
-    z    = cos(phi) + zeta_mod;
-    wn   = 4/(z*ts) + wn_mod;
-    sd   = -z*wn + 1j*wn*sqrt(1 - z^2);
-    [num, den] = tfdata(Gint, 'v');
-    Gsd  = polyval(num, sd)/polyval(den, sd);
-    dphi = mod(-180 - rad2deg(angle(Gsd)), 360);
-    alp  = rad2deg(angle(sd));
-    za = real(sd) - imag(sd)/tand((alp + dphi)/2);
-    pa = real(sd) - imag(sd)/tand((alp - dphi)/2);
-    ka = 1/abs((sd - za)/(sd - pa)*Gsd);
-    Ga = ka*tf([1 -za], [1 -pa]);
-end
-
-function Ga = conc_freq(Gint, PM_des, BW_des, wn_mod, marge)
-    z   = 0.5*sqrt(tand(PM_des)*sind(PM_des));
-    wn  = BW_des/sqrt((1-2*z^2) + sqrt(4*z^4 - 4*z^2 + 2)) + wn_mod;
-    wg  = wn*sqrt(sqrt(1+4*z^4) - 2*z^2);
-    [mag, pha] = bode(Gint, wg);
-    Kdes = 1/mag;
-    dphi = PM_des - (pha + 180) + marge;
-    a   = (1 - sind(dphi))/(1 + sind(dphi));
-    T   = 1/(wg*sqrt(a));
-    Ga  = (Kdes/sqrt(a))*tf([1 1/T], [1 1/(a*T)]);
-end
-%% Pm et GM
-
-x0   = x_nl(1);                           % valeur avant l'echelon
-x_f  = mean(x_nl(end-100:end));           % valeur finale
-[x_pk, i_pk] = max(x_nl);
-Mp_est   = (x_pk - x_f)/(x_f - x0);
-zeta_est = -log(Mp_est)/sqrt(pi^2 + log(Mp_est)^2);
-PM_est   = atand(2*zeta_est/sqrt(sqrt(1+4*zeta_est^4) - 2*zeta_est^2))
-
-% Frequence de coupure estimee (si tu connais l'instant de l'echelon t_step)
-tp_est = t_nl(i_pk) - t_step;
-wn_est = pi/(tp_est*sqrt(1 - zeta_est^2));
-wc_est = wn_est*sqrt(sqrt(1+4*zeta_est^4) - 2*zeta_est^2)
+% function Ga = conc_temp(Gint, Mp, ts, wn_mod, zeta_mod)
+%     phi  = atan(-pi/log(Mp));
+%     z    = cos(phi) + zeta_mod;
+%     wn   = 4/(z*ts) + wn_mod;
+%     sd   = -z*wn + 1j*wn*sqrt(1 - z^2);
+%     [num, den] = tfdata(Gint, 'v');
+%     Gsd  = polyval(num, sd)/polyval(den, sd);
+%     dphi = mod(-180 - rad2deg(angle(Gsd)), 360);
+%     alp  = rad2deg(angle(sd));
+%     za = real(sd) - imag(sd)/tand((alp + dphi)/2);
+%     pa = real(sd) - imag(sd)/tand((alp - dphi)/2);
+%     ka = 1/abs((sd - za)/(sd - pa)*Gsd);
+%     Ga = ka*tf([1 -za], [1 -pa]);
+% end
+% 
+% function Ga = conc_freq(Gint, PM_des, BW_des, wn_mod, marge)
+%     z   = 0.5*sqrt(tand(PM_des)*sind(PM_des));
+%     wn  = BW_des/sqrt((1-2*z^2) + sqrt(4*z^4 - 4*z^2 + 2)) + wn_mod;
+%     wg  = wn*sqrt(sqrt(1+4*z^4) - 2*z^2);
+%     [mag, pha] = bode(Gint, wg);
+%     Kdes = 1/mag;
+%     dphi = PM_des - (pha + 180) + marge;
+%     a   = (1 - sind(dphi))/(1 + sind(dphi));
+%     T   = 1/(wg*sqrt(a));
+%     Ga  = (Kdes/sqrt(a))*tf([1 1/T], [1 1/(a*T)]);
+% end

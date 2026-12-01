@@ -75,7 +75,7 @@ wa_aj = -0;
 
 theta = atan(-pi/log(Mp));
 zeta = cos(theta);
-wn = 4/(zeta*ts);
+wn = 4/(zeta*ts)
 sigma = -(zeta*wn) + sigma_aj
 wa = wn*sin(theta) + wa_aj
 sd = sigma + 1j*wa;
@@ -99,103 +99,124 @@ rlocus(FTBO_temp);
 grid on;
 
  %% ---- Compensateur frequentiel ----
-% PM_des    = 45;
-% BW_des    = 2.3;
-% marge_PM  = 0;
-% wn2_modif = 0.2211;
-% 
-% zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
-% wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2))) + wn2_modif
-% wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
-% 
-% [mag, pha] = bode(Gx_int, wg_des);
-% Kdes   = 1/mag;
-% PM2    = pha + 180;
-% dphi2  = PM_des - PM2 + marge_PM;
-% alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
-% T      = 1/(wg_des*sqrt(alpha2));
-% Ka2    = Kdes/sqrt(alpha2);
-% Ga2    = Ka2*tf([1 1/T], [1 1/(alpha2*T)]);
-% 
-% FTBO_freq = Ga2*Gx_int;
-% FTBF_freq = feedback(FTBO_freq, 1);
-% BW_freq = bandwidth(FTBF_freq)
-% [GM2, PM2_m] = margin(FTBO_freq);
-% GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
-% PM2_m                         % plus grand que 45 deg
+PM_des    = 55;
+BW_des    = 3.5;
+marge_PM = 0;
+
+zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
+wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2)));
+wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
+
+[mag, pha] = bode(Gx_int, wg_des);
+Kdes   = 1/mag;
+PM2    = pha + 180;
+dphi2  = PM_des - PM2 + marge_PM;
+alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
+T      = 1/(wg_des*sqrt(alpha2));
+Ka2    = Kdes/sqrt(alpha2);
+za2 = 1/T;
+pa2 = 20/(alpha2*T);
+
+Gc0 = tf([1 za2], [1 pa2]);                       % compensateur sans gain
+Ka2 = 1/abs(freqresp(Gc0*Gx_int, wg_des));        % |L(j wg_des)| = 1
+Ga2 = Ka2*Gc0;
+
+FTBO_freq = Ga2*Gx_int;
+FTBF_freq = feedback(FTBO_freq, 1);
+BW_freq = bandwidth(FTBF_freq);
+[GM2, PM2_m] = margin(FTBO_freq);
+GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
+PM2_m                         % plus grand que 45 deg
+
+% Lieu des racines
+figure; hold on;
+% rlocus(Gx_int);
+% rlocus(FTBO_freq);
+rlocus(Ga2)
+grid on;
 
 %% ---- Choix du compensateur (meme pour x et y) ----
-compensateur = 'temp';        % 'temp' ou 'freq'
+compensateur = ['freq'];        % 'temp' ou 'freq'
 switch compensateur
     case 'temp', Gcx = Ga;   Gcy = Ga;
     case 'freq', Gcx = Ga2;  Gcy = Ga2;
 end
 [num_ax, den_ax] = tfdata(Gcx, 'v');           % bloc H(s)_temp_x
 [num_ay, den_ay] = tfdata(Gcy, 'v');           % bloc H(s)_temp1 (axe y)
-%% ===================== 6. SIMULATION LINEAIRE =====================
-FTBO_x = Gcx*Gx_int;   FTBF_x = feedback(FTBO_x, 1);
-FTBO_y = Gcy*Gy_int;   FTBF_y = feedback(FTBO_y, 1);
 
-x_d = 0.05;  y_d = 0.05;                       % echelons de 5 cm
-t   = (0:0.001:10)';
-A_cm   = 3;                    % amplitude (cm) -> a mettre dans le bloc Simulink
-w_ref  = 10;                  % rad/s (choisir < bande passante de la FTBF)
-f_ref  = w_ref/(2*pi);  
-ref = (A_cm/100)*sin(w_ref*t);% Hz si le bloc est en Hertz
-yx_lin = lsim(FTBF_x, (ones(size(t)))/100, t);
-yy_lin = lsim(FTBF_y, (y_d*ref)/100, t);
+%% ===================== 6. BOUCLES FERMEES =====================
 
-%% ===================== 7. SIMULATION NON LINEAIRE =====================
-Ts_ref  = 0.01;
-R       = 3*sqrt(2);                 % cercle passant par (+-3,+-3)
-T_lap   = 75;                        % duree d'un tour complet (s), a ajuster
-w       = 2*pi/T_lap;                % rad/s
-T_arc   = 0.75*T_lap;                % 3/4 de tour : (3,3) -> (3,-3)
+FTBO_x = Gcx*Gx_int;
+FTBF_x = feedback(FTBO_x,1);
 
-T_hold0 = 5;  T_go = 5;  T_pause = 2;  T_ret = 5;  T_hold1 = 5;
-t1 = T_hold0;  t2 = t1 + T_go;  t3 = t2 + T_pause;
-t4 = t3 + T_arc;  t5 = t4 + T_ret;  T_fin = t5 + T_hold1;
+FTBO_y = Gcy*Gy_int;
+FTBF_y = feedback(FTBO_y,1);
 
-t_ref = (0:Ts_ref:T_fin)';
-ref_x = zeros(size(t_ref));  ref_y = zeros(size(t_ref));
-smooth = @(tau) 10*tau.^3 - 15*tau.^4 + 6*tau.^5;   % 0 -> 1 sans a-coup
+%% Verification de la stabilite
 
-P1 = [ 3  3];   P4 = [ 3 -3];
+assert(isstable(FTBF_x),'Systeme x instable');
+assert(isstable(FTBF_y),'Systeme y instable');
 
-% 1) origine -> (3,3)
-m = t_ref >= t1 & t_ref < t2;  tau = (t_ref(m)-t1)/T_go;
-ref_x(m) = P1(1)*smooth(tau);  ref_y(m) = P1(2)*smooth(tau);
 
-% 2) pause a (3,3)
-m = t_ref >= t2 & t_ref < t3;
-ref_x(m) = P1(1);  ref_y(m) = P1(2);
+%% ===================== 7. GENERATION TRAJECTOIRE =====================
 
-% 3) arc sinusoidal : theta de 45 deg a 315 deg
-m = t_ref >= t3 & t_ref < t4;  th = pi/4 + w*(t_ref(m)-t3);
-ref_x(m) = R*cos(th);  ref_y(m) = R*sin(th);
+run('Trajectoire_plaque_sphere.m');
 
-% 4) retour (3,-3) -> origine
-m = t_ref >= t4 & t_ref < t5;  tau = (t_ref(m)-t4)/T_ret;
-ref_x(m) = P4(1)*(1-smooth(tau));  ref_y(m) = P4(2)*(1-smooth(tau));
 
-% 5) maintien a l'origine : deja a zero
+%% ===================== 8. SIMULATION LINEAIRE =====================
 
-% Verifications
-vit_max = R*w                         % cm/s
-t_pts   = t3 + (0:3)*T_arc/3          % instants (3,3),(-3,3),(-3,-3),(3,-3)
+% Les positions doivent etre en metres pour lsim
 
-set_param(nom_modele, 'StopTime', num2str(T_fin));  
+yx_lin = lsim(FTBF_x,ref_x_m,t_ref);
 
-flg_in = 0; retard = 0; bruit_P = 0;
+yy_lin = lsim(FTBF_y,ref_y_m,t_ref);
+
+
+%% ===================== SIMULATION NON LINEAIRE =====================
+
+load_system(nom_modele);
+
+% Selection de la trajectoire From Workspace
+
+flg_in = 0;
+
+% Conditions nominales
+
+retard = 0;
+bruit_P = 0;
+
+% Duree de la simulation
+
+set_param(nom_modele,'StopTime',num2str(T_fin));
+
+set_param(nom_modele,'ReturnWorkspaceOutputs','off');
+
+% Format des sorties Simulink
+
+blocs = find_system(nom_modele, ...
+                    'BlockType','ToWorkspace');
+
+for i = 1:length(blocs)
+    set_param(blocs{i},'SaveFormat','Array');
+end
+
+%% Lancement de la simulation
+
 sim(nom_modele);
-% Variables To Workspace : t_nl, t_nl1, x_nl, y_nl, thcd_nl_x, thcd_nl_y,
-%                          Vm_bl_x, Vm_bl_y, theta_c_x, theta_c_y
-t_nl = t_nl(:);  t_nl1 = t_nl1(:);
-x_nl = x_nl(:);  y_nl = y_nl(:);
-thcd_nl_x = thcd_nl_x(:);  thcd_nl_y = thcd_nl_y(:);
-Vm_bl_x   = Vm_bl_x(:);    Vm_bl_y   = Vm_bl_y(:);
 
+%% Recuperation des variables
 
+t_nl = t_nl(:);
+t_nl1 = t_nl1(:);
+
+x_nl = x_nl(:);
+y_nl = y_nl(:);
+
+thcd_nl_x = thcd_nl_x(:);
+thcd_nl_y = thcd_nl_y(:);
+
+Vm_bl_x = Vm_bl_x(:);
+Vm_bl_y = Vm_bl_y(:);
 
 %% ===================== 9. VALIDATION TRAJECTOIRE =====================
 
@@ -300,23 +321,109 @@ ylabel('Position y (cm)');
 title('Suivi de trajectoire - Axe y');
 legend('Desiree','Lineaire','Non lineaire');
 
-%% ===================== 10. ROBUSTESSE =====================
-for retard = [0 0.02 0.05 0.1]
-    sim(nom_modele);
-    ix = stepinfo(x_nl(:), t_nl(:),  x_d);
-    iy = stepinfo(y_nl(:), t_nl1(:), y_d);
-    fprintf('retard = %.2f s | x: Mp = %5.1f %%, ts = %5.2f s | y: Mp = %5.1f %%, ts = %5.2f s\n', ...
-        retard, ix.Overshoot, ix.SettlingTime, iy.Overshoot, iy.SettlingTime);
-end
+% Erreurs de suivi
+
+figure;
+
+subplot(2,1,1);
+
+plot(t_mes,Erreur_x*1000,'b');
+yline(0,'k--');
+grid on;
+
+xlabel('Temps (s)');
+ylabel('Erreur x (mm)');
+title('Erreur de suivi - Axe x');
+
+subplot(2,1,2);
+
+plot(t_mes,Erreur_y*1000,'r');
+yline(0,'k--');
+grid on;
+
+xlabel('Temps (s)');
+ylabel('Erreur y (mm)');
+title('Erreur de suivi - Axe y');
+
+%% ===================== 10. SATURATIONS =====================
+
+% Tensions demandees avant saturation
+
+Vm_max_x = max(abs(Vm_bl_x))
+
+Vm_max_y = max(abs(Vm_bl_y))
+
+% Angles demandes avant saturation
+
+Theta_max_x = max(abs(thcd_nl_x))*180/pi
+
+Theta_max_y = max(abs(thcd_nl_y))*180/pi
+
+% Verification des limites
+
+Sat_Vm_x = Vm_max_x > 10
+
+Sat_Vm_y = Vm_max_y > 10
+
+Sat_theta_x = max(abs(thcd_nl_x)) > 0.9774
+
+Sat_theta_y = max(abs(thcd_nl_y)) > 0.9774
+% Robustesse de la trajectoire au retard
+
+% Retards = [0 0.02 0.05 0.1];
+% 
+% RMS_retard_x = zeros(size(Retards));
+% RMS_retard_y = zeros(size(Retards));
+% 
+% for i = 1:length(Retards)
+% 
+%     retard = Retards(i);
+% 
+%     sim(nom_modele);
+% 
+%     [tx,ix] = unique(t_nl(:),'last');
+%     [ty,iy] = unique(t_nl1(:),'last');
+% 
+%     idx = t_ref >= max(tx(1),ty(1)) & ...
+%           t_ref <= min(tx(end),ty(end));
+% 
+%     t_test = t_ref(idx);
+% 
+%     x_test = interp1(tx,x_nl(ix),t_test,'linear');
+%     y_test = interp1(ty,y_nl(iy),t_test,'linear');
+% 
+%     ex = x_test-ref_x_m(idx);
+%     ey = y_test-ref_y_m(idx);
+% 
+%     RMS_retard_x(i) = sqrt(mean(ex.^2))*1000;
+%     RMS_retard_y(i) = sqrt(mean(ey.^2))*1000;
+% 
+% end
+
 retard = 0;
 
-for bruit_P = [0 1e-8 1e-7 1e-6]
-    sim(nom_modele);
-    fprintf('sigma = %4.1f mm | RMS x = %.2f mm | RMS y = %.2f mm\n', ...
-        sqrt(bruit_P/0.01)*1000, ...
-        rms(x_nl(t_nl > 6) - x_d)*1000, rms(y_nl(t_nl1 > 6) - y_d)*1000);
-end
-bruit_P = 0;
+% Tableau de resultats
+
+Resultats_retard = table(Retards', ...
+                         RMS_retard_x', ...
+                         RMS_retard_y', ...
+                         'VariableNames', ...
+                         {'Retard_s','RMS_x_mm','RMS_y_mm'})
+
+% Graphique
+
+figure;
+
+plot(Retards,RMS_retard_x,'b-o');
+hold on;
+plot(Retards,RMS_retard_y,'r-o');
+
+grid on;
+xlabel('Retard (s)');
+ylabel('Erreur RMS (mm)');
+title('Robustesse du suivi de trajectoire');
+
+legend('Axe x','Axe y');
 
 %% ===================== 11. SAUVEGARDE =====================
 % save('param_plaque.mat', 'K_int', 'num_ax', 'den_ax', 'num_ay', 'den_ay');

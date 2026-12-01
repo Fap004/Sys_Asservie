@@ -75,7 +75,7 @@ wa_aj = -0;
 
 theta = atan(-pi/log(Mp));
 zeta = cos(theta);
-wn = 4/(zeta*ts);
+wn = 4/(zeta*ts)
 sigma = -(zeta*wn) + sigma_aj
 wa = wn*sin(theta) + wa_aj
 sd = sigma + 1j*wa;
@@ -99,33 +99,41 @@ rlocus(FTBO_temp);
 grid on;
 
  %% ---- Compensateur frequentiel ----
-% PM_des    = 45;
-% BW_des    = 2.3;
-% marge_PM  = 0;
-% wn2_modif = 0.2211;
-% 
-% zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
-% wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2))) + wn2_modif
-% wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
-% 
-% [mag, pha] = bode(Gx_int, wg_des);
-% Kdes   = 1/mag;
-% PM2    = pha + 180;
-% dphi2  = PM_des - PM2 + marge_PM;
-% alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
-% T      = 1/(wg_des*sqrt(alpha2));
-% Ka2    = Kdes/sqrt(alpha2);
-% Ga2    = Ka2*tf([1 1/T], [1 1/(alpha2*T)]);
-% 
-% FTBO_freq = Ga2*Gx_int;
-% FTBF_freq = feedback(FTBO_freq, 1);
-% BW_freq = bandwidth(FTBF_freq)
-% [GM2, PM2_m] = margin(FTBO_freq);
-% GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
-% PM2_m                         % plus grand que 45 deg
+PM_des    = 55;
+BW_des    = 3.5;
+marge_PM = 10;
+
+zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
+wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2)));
+wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
+
+[mag, pha] = bode(Gx_int, wg_des);
+Kdes   = 1/mag;
+PM2    = pha + 180;
+dphi2  = PM_des - PM2 + marge_PM;
+alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
+T      = 1/(wg_des*sqrt(alpha2));
+Ka2    = Kdes/sqrt(alpha2);
+za2 = 1/T;
+pa2 = 1/(alpha2*T);
+
+Ga2 = Ka2*tf([1 za2], [1 pa2]);                      
+FTBO_freq = Ga2*Gx_int;
+FTBF_freq = feedback(FTBO_freq, 1);
+BW_freq = bandwidth(FTBF_freq);
+[GM2, PM2_m] = margin(FTBO_freq);
+GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
+PM2_m                         % plus grand que 45 deg
+
+% Lieu des racines
+figure; hold on;
+% rlocus(Gx_int);
+% rlocus(FTBO_freq);
+rlocus(Ga2)
+grid on;
 
 %% ---- Choix du compensateur (meme pour x et y) ----
-compensateur = 'temp';        % 'temp' ou 'freq'
+compensateur = ['freq'];        % 'temp' ou 'freq'
 switch compensateur
     case 'temp', Gcx = Ga;   Gcy = Ga;
     case 'freq', Gcx = Ga2;  Gcy = Ga2;
@@ -359,35 +367,35 @@ Sat_theta_x = max(abs(thcd_nl_x)) > 0.9774
 Sat_theta_y = max(abs(thcd_nl_y)) > 0.9774
 % Robustesse de la trajectoire au retard
 
-Retards = [0 0.02 0.05 0.1];
-
-RMS_retard_x = zeros(size(Retards));
-RMS_retard_y = zeros(size(Retards));
-
-for i = 1:length(Retards)
-
-    retard = Retards(i);
-
-    sim(nom_modele);
-
-    [tx,ix] = unique(t_nl(:),'last');
-    [ty,iy] = unique(t_nl1(:),'last');
-
-    idx = t_ref >= max(tx(1),ty(1)) & ...
-          t_ref <= min(tx(end),ty(end));
-
-    t_test = t_ref(idx);
-
-    x_test = interp1(tx,x_nl(ix),t_test,'linear');
-    y_test = interp1(ty,y_nl(iy),t_test,'linear');
-
-    ex = x_test-ref_x_m(idx);
-    ey = y_test-ref_y_m(idx);
-
-    RMS_retard_x(i) = sqrt(mean(ex.^2))*1000;
-    RMS_retard_y(i) = sqrt(mean(ey.^2))*1000;
-
-end
+% Retards = [0 0.02 0.05 0.1];
+% 
+% RMS_retard_x = zeros(size(Retards));
+% RMS_retard_y = zeros(size(Retards));
+% 
+% for i = 1:length(Retards)
+% 
+%     retard = Retards(i);
+% 
+%     sim(nom_modele);
+% 
+%     [tx,ix] = unique(t_nl(:),'last');
+%     [ty,iy] = unique(t_nl1(:),'last');
+% 
+%     idx = t_ref >= max(tx(1),ty(1)) & ...
+%           t_ref <= min(tx(end),ty(end));
+% 
+%     t_test = t_ref(idx);
+% 
+%     x_test = interp1(tx,x_nl(ix),t_test,'linear');
+%     y_test = interp1(ty,y_nl(iy),t_test,'linear');
+% 
+%     ex = x_test-ref_x_m(idx);
+%     ey = y_test-ref_y_m(idx);
+% 
+%     RMS_retard_x(i) = sqrt(mean(ex.^2))*1000;
+%     RMS_retard_y(i) = sqrt(mean(ey.^2))*1000;
+% 
+% end
 
 retard = 0;
 

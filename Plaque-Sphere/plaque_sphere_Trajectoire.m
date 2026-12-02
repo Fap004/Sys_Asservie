@@ -189,3 +189,7 @@ grid on;
 xlabel('Temps (s)');
 ylabel('Position y (cm)');
 title('Consigne axe y');
+
+%% 
+ftbf=tf([1 25], [1 25 32]);
+margin(ftbf)

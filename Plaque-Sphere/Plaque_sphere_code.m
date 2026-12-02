@@ -70,7 +70,7 @@ Gth_int = tf(num_int(2,:),den_int)
 %% ---- Compensateur temporel ----
 Mp = 0.05;
 ts = 3;
-sigma_aj = -12;
+sigma_aj = -0;%10.5;
 wa_aj = -0;
 
 theta = atan(-pi/log(Mp));
@@ -80,12 +80,19 @@ sigma = -(zeta*wn) + sigma_aj
 wa = wn*sin(theta) + wa_aj
 sd = sigma + 1j*wa;
 
+delta_za = -2;
+delta_pa = -60;
+
 [num, den] = tfdata(Gx_int, 'v');
 Gsd   = polyval(num, sd)/polyval(den, sd);
 dphi  = mod(-180 - rad2deg(angle(Gsd)), 360);
 alpha = rad2deg(angle(sd));
 za = real(sd) - imag(sd)/tand((alpha + dphi)/2);
 pa = real(sd) - imag(sd)/tand((alpha - dphi)/2);
+
+za = za + delta_za
+pa = pa + delta_pa
+
 ka = 1/abs((sd - za)/(sd - pa)*Gsd);
 Ga = ka*tf([1 -za], [1 -pa]);
 
@@ -101,7 +108,7 @@ grid on;
  %% ---- Compensateur frequentiel ----
 PM_des    = 55;
 BW_des    = 3.5;
-marge_PM = 10;
+marge_PM = 8;
 
 zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
 wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2)));
@@ -126,11 +133,11 @@ GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
 PM2_m                         % plus grand que 45 deg
 
 % Lieu des racines
-figure; hold on;
+% figure; hold on;
 % rlocus(Gx_int);
 % rlocus(FTBO_freq);
-rlocus(Ga2)
-grid on;
+% rlocus(Ga2)
+% grid on;
 
 %% ---- Choix du compensateur (meme pour x et y) ----
 compensateur = ['temp'];        % 'temp' ou 'freq'
@@ -157,7 +164,9 @@ assert(isstable(FTBF_y),'Systeme y instable');
 
 %% ===================== 7. GENERATION TRAJECTOIRE =====================
 
-run('Plaque_sphere_trajectoire.m');
+% run('plaque_sphere_Trajectoire.m');
+
+run('Plaque_sphere_trajectoire_bonus.m');
 
 
 %% ===================== 8. SIMULATION LINEAIRE =====================

@@ -133,7 +133,7 @@ rlocus(Ga2)
 grid on;
 
 %% ---- Choix du compensateur (meme pour x et y) ----
-compensateur = ['freq'];        % 'temp' ou 'freq'
+compensateur = ['temp'];        % 'temp' ou 'freq'
 switch compensateur
     case 'temp', Gcx = Ga;   Gcy = Ga;
     case 'freq', Gcx = Ga2;  Gcy = Ga2;
@@ -157,7 +157,7 @@ assert(isstable(FTBF_y),'Systeme y instable');
 
 %% ===================== 7. GENERATION TRAJECTOIRE =====================
 
-run('Plaque_sphere_trajectoire.m');
+run('Plaque_sphere_trajectoire_bonus.m');
 
 
 %% ===================== 8. SIMULATION LINEAIRE =====================
@@ -367,35 +367,35 @@ Sat_theta_x = max(abs(thcd_nl_x)) > 0.9774
 Sat_theta_y = max(abs(thcd_nl_y)) > 0.9774
 % Robustesse de la trajectoire au retard
 
-% Retards = [0 0.02 0.05 0.1];
-% 
-% RMS_retard_x = zeros(size(Retards));
-% RMS_retard_y = zeros(size(Retards));
-% 
-% for i = 1:length(Retards)
-% 
-%     retard = Retards(i);
-% 
-%     sim(nom_modele);
-% 
-%     [tx,ix] = unique(t_nl(:),'last');
-%     [ty,iy] = unique(t_nl1(:),'last');
-% 
-%     idx = t_ref >= max(tx(1),ty(1)) & ...
-%           t_ref <= min(tx(end),ty(end));
-% 
-%     t_test = t_ref(idx);
-% 
-%     x_test = interp1(tx,x_nl(ix),t_test,'linear');
-%     y_test = interp1(ty,y_nl(iy),t_test,'linear');
-% 
-%     ex = x_test-ref_x_m(idx);
-%     ey = y_test-ref_y_m(idx);
-% 
-%     RMS_retard_x(i) = sqrt(mean(ex.^2))*1000;
-%     RMS_retard_y(i) = sqrt(mean(ey.^2))*1000;
-% 
-% end
+Retards = [0 0.02 0.05 0.1];
+
+RMS_retard_x = zeros(size(Retards));
+RMS_retard_y = zeros(size(Retards));
+
+for i = 1:length(Retards)
+
+    retard = Retards(i);
+
+    sim(nom_modele);
+
+    [tx,ix] = unique(t_nl(:),'last');
+    [ty,iy] = unique(t_nl1(:),'last');
+
+    idx = t_ref >= max(tx(1),ty(1)) & ...
+          t_ref <= min(tx(end),ty(end));
+
+    t_test = t_ref(idx);
+
+    x_test = interp1(tx,x_nl(ix),t_test,'linear');
+    y_test = interp1(ty,y_nl(iy),t_test,'linear');
+
+    ex = x_test-ref_x_m(idx);
+    ey = y_test-ref_y_m(idx);
+
+    RMS_retard_x(i) = sqrt(mean(ex.^2))*1000;
+    RMS_retard_y(i) = sqrt(mean(ey.^2))*1000;
+
+end
 
 retard = 0;
 

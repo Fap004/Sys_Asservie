@@ -157,7 +157,7 @@ assert(isstable(FTBF_y),'Systeme y instable');
 
 %% ===================== 7. GENERATION TRAJECTOIRE =====================
 
-run('Plaque_sphere_trajectoire_bonus.m');
+run('Plaque_sphere_trajectoire.m');
 
 
 %% ===================== 8. SIMULATION LINEAIRE =====================

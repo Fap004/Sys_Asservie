@@ -14,6 +14,7 @@ Points = [0       0;
           0.03    0.03;
           0       R;
          -0.03    0.03;
+          -R       0
          -0.03   -0.03;
           0      -R;
           0.03   -0.03;
@@ -22,7 +23,7 @@ Points = [0       0;
 %% 2. Decoupage de la trajectoire
 % Les sections partagent leur point de jonction.
 % Modifier ces indices si la disposition ou le nombre de points change.
-Sections = {1:2, 2:4, 4:5, 5:7, 7:8};
+Sections = {1:2, 2:4, 4:6, 6:8, 8:9};
 Ns = length(Sections);
 
 Traj_deplacement = [];

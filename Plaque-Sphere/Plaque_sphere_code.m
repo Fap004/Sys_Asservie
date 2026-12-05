@@ -80,8 +80,8 @@ sigma = -(zeta*wn) + sigma_aj
 wa = wn*sin(theta) + wa_aj
 sd = sigma + 1j*wa;
 
-delta_za = -2;
-delta_pa = -60;
+delta_za = -1.25;
+delta_pa = -20;
 
 [num, den] = tfdata(Gx_int, 'v');
 Gsd   = polyval(num, sd)/polyval(den, sd);
@@ -94,7 +94,7 @@ za = za + delta_za
 pa = pa + delta_pa
 
 ka = 1/abs((sd - za)/(sd - pa)*Gsd);
-Ga = ka*tf([1 -za], [1 -pa]);
+Ga = ka*tf([1 -za], [1 -pa])
 
 FTBO_temp = Ga*Gx_int;
 FTBF_temp = feedback(FTBO_temp, 1);
@@ -104,7 +104,8 @@ figure; hold on;
 rlocus(Gx_int);
 rlocus(FTBO_temp);
 grid on;
-
+ 
+ 
  %% ---- Compensateur frequentiel ----
 PM_des    = 55;
 BW_des    = 3.5;
@@ -122,9 +123,9 @@ alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
 T      = 1/(wg_des*sqrt(alpha2));
 Ka2    = Kdes/sqrt(alpha2);
 za2 = 1/T;
-pa2 = 1/(alpha2*T);
+pa2 = 1/(alpha2*T)+10;
 
-Ga2 = Ka2*tf([1 za2], [1 pa2]);                      
+Ga2 = Ka2*tf([1 za2], [1 pa2])                     
 FTBO_freq = Ga2*Gx_int;
 FTBF_freq = feedback(FTBO_freq, 1);
 BW_freq = bandwidth(FTBF_freq);
@@ -133,11 +134,11 @@ GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
 PM2_m                         % plus grand que 45 deg
 
 % Lieu des racines
-% figure; hold on;
-% rlocus(Gx_int);
-% rlocus(FTBO_freq);
+figure; hold on;
+rlocus(Gx_int);
+rlocus(FTBO_freq);
 % rlocus(Ga2)
-% grid on;
+grid on;
 
 %% ---- Choix du compensateur (meme pour x et y) ----
 compensateur = ['temp'];        % 'temp' ou 'freq'
@@ -164,9 +165,9 @@ assert(isstable(FTBF_y),'Systeme y instable');
 
 %% ===================== 7. GENERATION TRAJECTOIRE =====================
 
-% run('plaque_sphere_Trajectoire.m');
+run('plaque_sphere_Trajectoire.m');
 
-run('Plaque_sphere_trajectoire_bonus.m');
+% run('Plaque_sphere_trajectoire_bonus.m');
 
 
 %% ===================== 8. SIMULATION LINEAIRE =====================
@@ -189,7 +190,7 @@ flg_in = 0;
 % Conditions nominales
 
 retard = 0;
-bruit_P = 0;
+bruit_P = 1e-8;
 
 % Duree de la simulation
 

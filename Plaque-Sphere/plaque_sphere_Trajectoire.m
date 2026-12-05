@@ -1,10 +1,7 @@
 %% ================= TRAJECTOIRE PLAQUE-SPHERE =================
-% Interpolation polynomiale par sections (Annexe B)
-% Toutes les distances sont en metres, sauf les entrees Simulink en cm.
-% Ne pas utiliser clear : ce script est appele par le code principal.
 
 %% 1. Parametres et points de passage
-Ts_ref = 0.01;
+Ts_ref = 1/36;
 v_ref = 0.015;
 T_hold0 = 5;
 T_hold1 = 5;
@@ -16,40 +13,45 @@ Points = [0       0;
          -0.03    0.03;
           -R       0
          -0.03   -0.03;
-          0      -R;
+         0        -R;
           0.03   -0.03;
           0       0];
 
 %% 2. Decoupage de la trajectoire
-% Les sections partagent leur point de jonction.
-% Modifier ces indices si la disposition ou le nombre de points change.
-Sections = {1:2, 2:4, 4:6, 6:8, 8:9};
+
+Sections = {1:5, 5:9};
 Ns = length(Sections);
 
 Traj_deplacement = [];
+
 Pi_sections = cell(Ns,1);
 Ltr_sections = cell(Ns,1);
+
 E_sections = zeros(Ns,1);
 Vr_sections = zeros(Ns,1);
 tt_sections = zeros(Ns,1);
 L_sections = zeros(Ns,1);
 
 %% 3. Interpolation des sections
+
 for k_sec = 1:Ns
+
     P = Points(Sections{k_sec},:);
 
-    [Pi_sections{k_sec}, Ltr_sections{k_sec}, E_sections(k_sec), ...
-     Vr_sections(k_sec), Traj_sec, tt_sections(k_sec)] = ...
+    [Pi_sections{k_sec}, Ltr_sections{k_sec}, ...
+     E_sections(k_sec), Vr_sections(k_sec), ...
+     Traj_sec, tt_sections(k_sec)] = ...
         Interpolation(P,v_ref,Ts_ref);
 
     L_sections(k_sec) = Ltr_sections{k_sec}(end,2);
 
-    % Ne pas ajouter deux fois le point commun a deux sections.
     if k_sec == 1
         Traj_deplacement = Traj_sec;
     else
-        Traj_deplacement = [Traj_deplacement; Traj_sec(2:end,:)];
+        Traj_deplacement = ...
+            [Traj_deplacement; Traj_sec(2:end,:)];
     end
+
 end
 
 L_total = sum(L_sections)
@@ -103,105 +105,121 @@ grid on;
 xlabel('Temps (s)');
 ylabel('Position y (cm)');
 
-%% ================= FONCTION D'INTERPOLATION =================
 function [Pi,Ltr,E,Vr,Traj,tt] = Interpolation(Points,v,Ts)
-% Une section : y = f(x), ou x = f(y) si x ne convient pas.
-% Pi : coefficients en puissances croissantes de la variable independante.
-% Ltr : [variable independante, longueur cumulative].
-% E : estimation de l'erreur des trapezes (m).
-% Vr : vitesse reelle (m/s), Traj : [x y] (m), tt : duree (s).
 
-    %% 1. Choix de la variable independante
+    %% 1. Points de passage
+
     x = Points(:,1);
     y = Points(:,2);
 
-    if all(diff(x)>0) || all(diff(x)<0)
-        z = x;
-        Y = y;
-        inverse_axes = false;
-    elseif all(diff(y)>0) || all(diff(y)<0)
-        z = y;
-        Y = x;
-        inverse_axes = true;
-    else
-        error('Section non monotone : modifier le decoupage.');
-    end
+    Ni = size(Points,1);
 
-    %% 2. Polynome d'interpolation : Y = X*Pi
-    Ni = length(z);
+    u = linspace(0,1,Ni)';
+
+    %% 2. Interpolation polynomiale
+
     X = zeros(Ni,Ni);
 
     for k = 1:Ni
-        X(:,k) = z.^(k-1);
+        X(:,k) = u.^(k-1);
     end
 
-    Pi = X\Y; % Equivalent a inv(X)*Y, mais numeriquement preferable
+    Cx = X\x;
+    Cy = X\y;
 
-    P = flipud(Pi).'; % Ordre decroissant pour polyval et polyder
-    dP = polyder(P);
-    ddP = polyder(dP);
+    Pi = [Cx Cy];
 
-    %% 3. Longueur par la methode des trapezes (M = 101)
+    Px = flipud(Cx).';
+    Py = flipud(Cy).';
+
+    % Derivees premieres
+    dPx = polyder(Px);
+    dPy = polyder(Py);
+
+    % Derivees secondes
+    ddPx = polyder(dPx);
+    ddPy = polyder(dPy);
+
+    %% 3. Longueur par la methode des trapezes
+
     M = 101;
-    sens = sign(z(end)-z(1));
 
-    % q est la distance parcourue sur l'axe independant (toujours croissante).
-    % z = z(1) + sens*q : ce n'est pas un second polynome.
-    qm = linspace(0,abs(z(end)-z(1)),M)';
-    zm = z(1)+sens*qm;
-    h = qm(2)-qm(1);
+    um = linspace(0,1,M)';
+    h = um(2)-um(1);
 
-    fp = polyval(dP,zm);
-    g = sqrt(1+fp.^2);
+    dx = polyval(dPx,um);
+    dy = polyval(dPy,um);
+
+    g = sqrt(dx.^2+dy.^2);
+
+    assert(all(g>1e-12), ...
+        'Derivee parametrique nulle : modifier la section.');
 
     L = zeros(M,1);
+
     for k = 2:M
         L(k) = L(k-1)+h*(g(k-1)+g(k))/2;
     end
 
-    Ltr = [zm L];
+    Ltr = [um L];
+
     L_total = L(end);
 
     %% 4. Estimation de l'erreur d'integration
-    fpp = polyval(ddP,zm);
-    gp = sens*fp.*fpp./g;
+
+    ddx = polyval(ddPx,um);
+    ddy = polyval(ddPy,um);
+
+    gp = (dx.*ddx+dy.*ddy)./g;
+
     E = abs(h^2/12*(gp(end)-gp(1)));
 
-    %% 5. Echantillonnage a distance d'arc constante
+    %% 5. Echantillonnage a distance constante
+
     N = max(1,round(L_total/(v*Ts)));
+
     O = N+1;
+
     tt = N*Ts;
+
     Vr = L_total/tt;
+
     ds = L_total/N;
 
-    %% 6. Newton-Raphson pour chaque point
-    q_interp = zeros(O,1);
-    q_interp(end) = qm(end);
+    %% 6. Newton-Raphson
+
+    u_interp = zeros(O,1);
+
+    u_interp(end) = 1;
 
     for k = 2:O-1
+
         s_des = (k-1)*ds;
-        q = q_interp(k-1); % Depart au point precedent
+
+        q = u_interp(k-1);
+
         qmin = q;
-        qmax = qm(end);
+        qmax = 1;
 
         for it = 1:100
-            % Intervalle du tableau des trapezes contenant q
-            j = find(qm<=q,1,'last');
+
+            j = find(um<=q,1,'last');
             j = min(j,M-1);
 
-            dq = q-qm(j);
+            dq = q-um(j);
+
             pente = (g(j+1)-g(j))/h;
+
             gq = g(j)+pente*dq;
 
-            % Longueur cumulative jusqu'a q : trapeze partiel
             Lq = L(j)+dq*(g(j)+gq)/2;
+
             F = Lq-s_des;
 
             if abs(F)<1e-12
                 break;
             end
 
-            % Newton-Raphson : F'(q) = gq
             if F>0
                 qmax = q;
             else
@@ -210,28 +228,29 @@ function [Pi,Ltr,E,Vr,Traj,tt] = Interpolation(Points,v,Ts)
 
             q_new = q-F/gq;
 
-            % Garde le calcul dans l'intervalle admissible
             if q_new<=qmin || q_new>=qmax
                 q_new = (qmin+qmax)/2;
             end
+
             q = q_new;
+
         end
 
-        assert(abs(F)<1e-12,'Newton-Raphson : convergence non atteinte.');
-        q_interp(k) = q;
+        assert(abs(F)<1e-12, ...
+            'Newton-Raphson : convergence non atteinte.');
+
+        u_interp(k) = q;
+
     end
 
     %% 7. Calcul des coordonnees interpolees
-    z_interp = z(1)+sens*q_interp;
-    Y_interp = polyval(P,z_interp);
 
-    if inverse_axes
-        Traj = [Y_interp z_interp];
-    else
-        Traj = [z_interp Y_interp];
-    end
+    x_interp = polyval(Px,u_interp);
+    y_interp = polyval(Py,u_interp);
 
-    % Assure les coordonnees exactes aux jonctions (arrondis numeriques).
+    Traj = [x_interp y_interp];
+
     Traj(1,:) = Points(1,:);
     Traj(end,:) = Points(end,:);
+
 end

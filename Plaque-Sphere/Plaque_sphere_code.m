@@ -70,7 +70,7 @@ Gth_int = tf(num_int(2,:),den_int)
 %% ---- Compensateur temporel ----
 Mp = 0.05;
 ts = 3;
-sigma_aj = -0;%10.5;
+sigma_aj = -0;
 wa_aj = -0;
 
 theta = atan(-pi/log(Mp));
@@ -80,10 +80,10 @@ sigma = -(zeta*wn) + sigma_aj
 wa = wn*sin(theta) + wa_aj
 sd = sigma + 1j*wa;
 
-delta_za = -1.25;
-delta_pa = -20;
+delta_za = -0.125;
+delta_pa = -12.5;
 
-[num, den] = tfdata(Gx_int, 'v');
+[num, den] = tfdata(Gx_int, 'v')
 Gsd   = polyval(num, sd)/polyval(den, sd);
 dphi  = mod(-180 - rad2deg(angle(Gsd)), 360);
 alpha = rad2deg(angle(sd));
@@ -98,10 +98,10 @@ Ga = ka*tf([1 -za], [1 -pa])
 
 FTBO_temp = Ga*Gx_int;
 FTBF_temp = feedback(FTBO_temp, 1);
-
+[GM,PM]= margin(FTBO_temp)
 % Lieu des racines
 figure; hold on;
-rlocus(Gx_int);
+% rlocus(Gx_int);
 rlocus(FTBO_temp);
 grid on;
  
@@ -109,7 +109,7 @@ grid on;
  %% ---- Compensateur frequentiel ----
 PM_des    = 55;
 BW_des    = 3.5;
-marge_PM = 8;
+marge_PM =10;
 
 zeta2  = 1/2*sqrt(tand(PM_des)*sind(PM_des));
 wn2    = (BW_des/sqrt((1 - 2*zeta2^2) + sqrt(4*zeta2^4 - 4*zeta2^2 + 2)));
@@ -118,24 +118,27 @@ wg_des = wn2*sqrt(sqrt(1 + 4*zeta2^4) - 2*zeta2^2);
 [mag, pha] = bode(Gx_int, wg_des);
 Kdes   = 1/mag;
 PM2    = pha + 180;
+
 dphi2  = PM_des - PM2 + marge_PM;
+
 alpha2 = (1 - sind(dphi2))/(1 + sind(dphi2));
 T      = 1/(wg_des*sqrt(alpha2));
-Ka2    = Kdes/sqrt(alpha2);
-za2 = 1/T;
-pa2 = 1/(alpha2*T)+10;
 
-Ga2 = Ka2*tf([1 za2], [1 pa2])                     
+Ka2    = (Kdes/sqrt(alpha2))*0.85
+
+za2 = (1/T);
+pa2 = (1/(alpha2*T));
+
+Ga2 = Ka2*tf([1 za2], [1 pa2]) 
 FTBO_freq = Ga2*Gx_int;
 FTBF_freq = feedback(FTBO_freq, 1);
 BW_freq = bandwidth(FTBF_freq);
-[GM2, PM2_m] = margin(FTBO_freq);
-GM2_dB = 20*log10(GM2)        % plus grand que 12 dB
-PM2_m                         % plus grand que 45 deg
+figure
+margin(FTBO_freq)
 
 % Lieu des racines
 figure; hold on;
-rlocus(Gx_int);
+% rlocus(Gx_int);
 rlocus(FTBO_freq);
 % rlocus(Ga2)
 grid on;
@@ -190,7 +193,7 @@ flg_in = 0;
 % Conditions nominales
 
 retard = 0;
-bruit_P = 1e-8;
+bruit_P = 0;
 
 % Duree de la simulation
 

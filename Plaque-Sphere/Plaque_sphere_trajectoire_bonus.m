@@ -6,7 +6,7 @@ Ts_ref = 1/36;
 
 R = sqrt(3^2+3^2);
 
-t1 = [0; 1; 2; 3; 4; 5; 6; 7];
+t1 = [0; 10; 20; 30; 40; 50; 60; 70];
 
 x1 = [0; 3; 0; -3; -3;  0;  3; 0]/100;
 y1 = [0; 3; R;  3; -3; -R; -3; 0]/100;
@@ -103,3 +103,11 @@ grid on;
 xlabel('Temps (s)');
 ylabel('Position y (cm)');
 title('Interpolation de y(t)');
+
+%% 7. Enregistrement des points de reference
+
+Temps = t_ref;
+X_des = ref_x;
+Y_des = ref_y;
+
+save('Trajectoire_Bonus.mat','Temps','X_des','Y_des');

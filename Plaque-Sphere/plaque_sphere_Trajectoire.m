@@ -254,3 +254,12 @@ function [Pi,Ltr,E,Vr,Traj,tt] = Interpolation(Points,v,Ts)
     Traj(end,:) = Points(end,:);
 
 end
+
+%% 8. Enregistrement des points de reference
+
+Temps = t_ref;
+X_des = ref_x;
+Y_des = ref_y;
+
+save('Trajectoire.mat','Temps','X_des','Y_des');
+clear;clc; close all;
